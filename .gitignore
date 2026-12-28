@@ -1,0 +1,10 @@
+# Salidas que se generan al correr el Quarto
+*.html
+modelo_sismo_cali_files/
+modelo_sismo_cali_cache/
+.quarto/
+
+# R / RStudio
+.Rhistory
+.RData
+.Rproj.user/

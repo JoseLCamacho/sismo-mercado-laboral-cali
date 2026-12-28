@@ -1,0 +1,1028 @@
+---
+title: "El sismo de 2026 y el mercado laboral de Cali: código del modelo"
+subtitle: "Informalidad, reconstrucción y pensiones en un modelo de búsqueda con generaciones"
+author:
+  - "Jose Luis Camacho"
+  - "Nestor Eduardo Muñoz"
+date: "2026-12-28"
+lang: es
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    number-sections: true
+    code-fold: show
+    code-tools: true
+    embed-resources: true
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+## Cómo usar este documento
+
+Este documento resuelve el modelo de la estrategia metodológica y produce todos sus resultados numéricos. Para reproducirlo basta con abrirlo en RStudio y presionar **Render**. Solo usa R base: no hace falta instalar paquetes de cálculo. Quarto sí requiere `knitr` y `rmarkdown`, que RStudio ofrece instalar la primera vez. La primera ejecución completa toma unos 30 minutos; después, los bloques con `cache: true` solo se repiten si cambia su código. Al terminar, las tablas del informe quedan en `resultados/` y las figuras en `docs/img/`.
+
+El documento tiene dos partes. La primera usa parámetros **ilustrativos** (`parametros_base()`) para verificar el código y mostrar los mecanismos. La segunda, desde "Calibración y simulación", usa los valores calibrados para Cali. **Los resultados del informe salen solo de la segunda parte.**
+
+## Del modelo en tiempo continuo al cálculo
+
+El modelo está formulado en tiempo continuo. Para resolverlo se usa su versión en tiempo discreto con períodos de un mes, que es la frecuencia de la Gran Encuesta Integrada de Hogares:
+
+- Cada tasa de Poisson del modelo (encontrar empleo, perder el empleo, abrir un negocio, envejecer) se convierte en la probabilidad de que el evento ocurra en el mes. Con tasas mensuales pequeñas, la diferencia con el modelo continuo es de segundo orden.
+- El factor de descuento mensual es $\beta = 1/(1+r)$.
+- La productividad $x$ se representa con una rejilla de puntos, y $G$ con la masa de trabajadores en cada punto.
+- Las ecuaciones de valor se escriben "hacia adelante": el valor de un estado hoy es su ingreso del mes más el valor descontado de lo que puede ocurrir el mes siguiente.
+
+La negociación de Nash se resuelve con el excedente conjunto del emparejamiento, $S = W + J/(1+\tau) - U$. El salario se cancela al sumar los valores del trabajador y de la firma, de modo que $S$ se calcula sin conocer el salario; después, $W = U + \eta S$ y $J = (1+\tau)(1-\eta)S$, y el salario implícito sale de la ecuación de $W$. Si ese salario queda por debajo del mínimo, rige el mínimo y los valores se calculan con él.
+
+## Parámetros y su justificación
+
+Los valores de `parametros_base()` no están calibrados. Sirven para comprobar que el código funciona y para estudiar los mecanismos del modelo, pero no para responder la pregunta del trabajo. La tabla los separa según de dónde sale cada valor: la norma, la convención de la literatura, una normalización sin contenido económico o una elección ilustrativa que la calibración debe reemplazar. La última columna dice con qué dato se calibraría.
+
+| Parámetro | Valor | Origen | Justificación | Cómo se calibraría |
+|---|---|---|---|---|
+| $\tau$, cotización a pensión | 0,16 | Norma | La cotización total es el 16 % del ingreso base, en la Ley 100 y en la Ley 2381 de 2024. En la norma el empleador paga tres cuartas partes; el modelo le carga todo a la firma porque, con negociación de Nash y sin salario mínimo, el reparto legal no cambia el resultado: solo importa la cuña total. | Fijo por ley. |
+| $\rho$, paso de mayores a jubilados | 1/240 | Norma y demografía | Etapa de mayores de 20 años, por ejemplo de los 42 a los 62, la edad de pensión de los hombres (57 para las mujeres). | Edad promedio de pensión observada. |
+| $\phi$, paso de jóvenes a mayores | 1/240 | Demografía | Etapa joven de 20 años, desde la entrada al mercado laboral hacia los 22. | Estructura por edades de la población económicamente activa de la GEIH en Cali. |
+| $\mu$, muerte de los jubilados | 1/216 | Demografía, por verificar | Jubilación esperada de 18 años. | Esperanza de vida a los 60 o 62 años en las tablas de mortalidad del DANE. |
+| $r$, tasa de descuento | 4 % anual | Convención | Tasa real anual usual en modelos macroeconómicos calibrados. | Tasa real de largo plazo; se suele dejar fija. |
+| $\eta$, poder de negociación | 0,5 | Convención | Con $\eta=\gamma$ se cumple la condición de Hosios (1990) y el equilibrio sin salario mínimo es eficiente. | Difícil de identificar; se suele fijar y someter a sensibilidad. |
+| $\gamma$, elasticidad del emparejamiento | 0,5 | Convención | Cerca del centro del rango de 0,5 a 0,7 de la revisión de Petrongolo y Pissarides (2001). La calibración usa 0,4, dentro del rango $\gamma<1/2$ que implican Quijano et al. (2026) para Colombia. | Estimación de la función de emparejamiento colombiana. |
+| $A$, eficiencia del emparejamiento | 0,35 | Normalización e ilustrativo | Junto con $c$, fija la escala de $\theta$, que no tiene unidades observables. | Se elige para que la tasa mensual de encontrar empleo formal coincida con la de los datos. |
+| $c$, costo de la vacante | 0,9 | Ilustrativo | Determina la estrechez mediante la libre entrada. | Se elige junto con $A$, normalizando $\theta$ o con datos de vacantes del Servicio Público de Empleo. |
+| $p_k$, mediana de $x$, rango y dispersión de la rejilla | 1; 0,3–2,5; 0,45 | Normalización | La productividad mediana es la unidad de cuenta. | La dispersión, con la dispersión salarial formal en la PILA o la GEIH. |
+| $\bar w$, salario mínimo | 0,55 | Ilustrativo, **bajo** | Con este valor el índice de Kaitz del modelo (mínimo sobre salario formal mediano) es 0,63, mientras que BanRep y la OCDE lo sitúan entre 0,85 y 0,92 en Colombia. | Se fija para que el Kaitz del modelo coincida con el de los datos. Es el ajuste que más acerca la informalidad del modelo a la observada. |
+| $h$, ingreso del desempleado | 0,30 | Ilustrativo | Producción doméstica y transferencias; en Colombia el seguro de desempleo es casi inexistente. | Ingreso de los desempleados en la GEIH o el valor estándar de Shimer (2005), alrededor de 0,4 del salario. |
+| $\omega$, rendimiento informal | 0,50 | Ilustrativo | Los informales ganan bastante menos que los formales. | Brecha de ingresos entre informales y formales en la GEIH de Cali. |
+| $\sigma$, búsqueda desde la informalidad | 0,40 | Ilustrativo | Buscar empleo formal desde un negocio propio es menos eficiente que desde el desempleo. | Transición mensual de informal a formal en el panel de la GEIH frente a la de desempleado a formal. |
+| $\alpha$, apertura de negocios | 0,10 | Ilustrativo | Junto con $\delta_I$, determina la masa informal. | Transición de desempleo a cuenta propia en la GEIH. |
+| $\delta_I$, cierre de negocios | 0,03 | Ilustrativo | Duración media de un negocio informal de unos 3 años. | Transición de cuenta propia a desempleo en la GEIH. |
+| $\delta_d$, $\delta_c$, destrucción formal | 0,02; 0,03 | Ilustrativo | La construcción tiene más rotación que el promedio. | Tasas de separación por sector en la PILA (Morales y Medina) o en la GEIH. |
+| $\chi$, oportunidad de reentrenarse | 0,05 | Ilustrativo | Una oportunidad cada 20 meses de desempleo. | Oferta de formación del SENA en construcción tras el sismo. |
+| $\zeta$, costo de reentrenarse | 4,5 | **Elegido por razones numéricas** | Con valores bajos aparecen estados estacionarios múltiples. Por encima de 6, nadie se reasigna con el choque central. | Duración y costo de los cursos; luego se repite la prueba de unicidad. |
+| $\iota_k$, entrantes por sector | 0,85; 0,15 | Ilustrativo | Participación de la construcción en el empleo. | Participación sectorial de la construcción en el empleo de Cali, GEIH. |
+| $\kappa_j$, valor pensional del empleo formal | 0,02; 0,05 | Ilustrativo | Mayor para los mayores, que están más cerca de completar semanas. | Proporción formal entre los mayores antes del sismo. |
+| $B$, $b_0$, pensión e ingreso sin pensión | 0,50; 0,15 | Ilustrativo | La pensión es mayor que el subsidio de Colombia Mayor. | Tasa de reemplazo y monto del pilar solidario frente al salario mediano. |
+
+Momentos que implican los parámetros ilustrativos, que la calibración debe acercar a los datos de Cali:
+
+```{r}
+#| label: momentos-base
+momentos <- function(ss) {
+  par <- ss$par; m <- ss$m; v <- ss$v
+  w <- c(v$y$wd, v$o$wd, v$y$wc, v$o$wc); n <- c(m$y$nd, m$o$nd, m$y$nc, m$o$nc)
+  o <- order(w); cw <- cumsum(n[o]) / sum(n); med <- w[o][which(cw >= 0.5)[1]]
+  c(desempleo = ss$agregados[["desempleo"]], informalidad = ss$agregados[["informalidad"]],
+    kaitz = par$wbar / med, en_el_minimo = sum(n[w <= par$wbar + 1e-9]) / sum(n),
+    encontrar_formal_d = f_theta(ss$theta[["d"]], par),
+    encontrar_formal_c = f_theta(ss$theta[["c"]], par),
+    informal_a_formal = par$sigma * f_theta(ss$theta[["d"]], par),
+    pensionarse = ss$agregados[["pi"]])
+}
+```
+
+## Funciones del modelo
+
+### Parámetros y rejilla
+
+```{r}
+#| label: parametros
+# Valores ILUSTRATIVOS: se reemplazan en la sección de calibración.
+parametros_base <- function() {
+  list(
+    r      = 0.04 / 12,     # tasa de descuento mensual
+    eta    = 0.5,           # poder de negociación del trabajador
+    gamma  = 0.5,           # elasticidad del emparejamiento a los buscadores
+    A      = 0.35,          # eficiencia del emparejamiento
+    c      = 0.9,           # costo mensual de una vacante
+    tau    = 0.16,          # cotización a pensión
+    wbar   = 0.55,          # salario mínimo (relativo a la productividad mediana)
+    h      = 0.30,          # ingreso del desempleado
+    omega  = 0.50,          # rendimiento informal relativo: z_I = omega * p_d
+    sigma  = 0.40,          # eficiencia de búsqueda desde la informalidad
+    alpha  = 0.10,          # tasa de apertura de negocios
+    deltaI = 0.03,          # destrucción de negocios informales
+    delta  = c(d = 0.020, c = 0.030),  # destrucción de empleos formales
+    p      = c(d = 1.0, c = 1.0),      # productividad agregada por sector
+    chi    = 0.05,          # tasa de oportunidad de reentrenarse
+    zeta   = 4.5,           # costo de reentrenarse (con valores bajos aparecen equilibrios múltiples)
+    iota   = c(d = 0.85, c = 0.15),    # entrantes por sector
+    phi    = 1 / (20 * 12), # jóvenes -> mayores
+    rho    = 1 / (20 * 12), # mayores -> jubilados
+    mu     = 1 / (18 * 12), # muerte de jubilados
+    kappa  = c(y = 0.02, o = 0.05),    # valor pensional del empleo formal
+    B      = 0.50,          # pensión
+    b0     = 0.15,          # ingreso mínimo sin pensión
+    s      = c(d = 0, c = 0),          # subsidio a vacantes (política)
+    # Rejilla de productividad: lognormal truncada
+    nx     = 300, xmin = 0.30, xmax = 2.50, sdlog = 0.45
+  )
+}
+
+rejilla <- function(par) {
+  x <- seq(par$xmin, par$xmax, length.out = par$nx)
+  g <- dlnorm(x, meanlog = 0, sdlog = par$sdlog)
+  list(x = x, g = g / sum(g))          # masa por punto de la rejilla
+}
+
+demografia <- function(par) {
+  # Estado estacionario: Ny + No = 1, phi*Ny = rho*No, rho*No = mu*Nr
+  No <- par$phi / (par$phi + par$rho)
+  Ny <- 1 - No
+  Nr <- par$rho * No / par$mu
+  list(Ny = Ny, No = No, Nr = Nr)
+}
+
+# Tasas de encuentro (probabilidades mensuales, acotadas en [0, 1])
+f_theta <- function(theta, par) pmin(par$A * theta^(1 - par$gamma), 1)
+q_theta <- function(theta, par) pmin(par$A * theta^(-par$gamma), 1)
+```
+
+### Ecuaciones de valor
+
+La función `paso_valores()` calcula los valores de un mes a partir de los del mes siguiente. En el estado estacionario se aplica repetidamente hasta que los valores dejan de cambiar (iteración de la función de valor). En la transición se aplica una sola vez por mes, desde el final del horizonte hacia atrás. Dentro de cada mes, las decisiones del trabajador (abrir un negocio, cerrarlo, reasignarse) son los operadores `pmax()`.
+
+```{r}
+#| label: valores
+# Calcula los valores de un período a partir de los del período siguiente
+# ("sig"). En el estado estacionario se itera hasta que coinciden.
+# Para cada edad j y punto x: Ud, VI, Wd, Jd, Uc, Wc, Jc, salarios y reglas.
+paso_valores <- function(sig, est, par, rj, Omega_bar) {
+  beta <- 1 / (1 + par$r)
+  x <- rj$x
+  out <- list()
+  hh <- if (is.null(est$h)) par$h else est$h            # ingreso del desempleado (política)
+  ze <- if (is.null(est$zeta)) par$zeta else est$zeta   # costo de reentrenarse (política)
+  for (j in c("o", "y")) {          # mayores primero: los jóvenes los usan
+    Lam <- if (j == "y") par$phi else par$rho
+    kap <- par$kappa[[j]]
+    # Valores en la etapa siguiente (X^+)
+    if (j == "o") {
+      plus <- list(Ud = Omega_bar, VI = Omega_bar, Wd = Omega_bar, Jd = 0,
+                   Uc = Omega_bar, Wc = Omega_bar, Jc = 0)
+    } else {
+      plus <- sig$o                  # valores de los mayores en t+1
+    }
+    s <- sig[[j]]
+    res <- list()
+    for (k in c("c", "d")) {         # reconstrucción primero: d la usa
+      dk  <- par$delta[[k]]
+      pk  <- est$p[[k]]
+      fk  <- f_theta(est$theta[[k]], par)
+      Uk  <- s[[paste0("U", k)]]
+      # Valor conjunto del emparejamiento en unidades del trabajador:
+      # M = W + J/(1+tau). El salario se cancela (negociación de Nash).
+      Mplus <- plus[[paste0("W", k)]] + plus[[paste0("J", k)]] / (1 + par$tau)
+      Msig  <- s[[paste0("W", k)]] + s[[paste0("J", k)]] / (1 + par$tau)
+      M <- pk * x / (1 + par$tau) + kap +
+           beta * (Lam * Mplus + (1 - Lam) * (dk * Uk + (1 - dk) * Msig))
+      # Valor del desempleado de este sector en t (se completa abajo para d)
+      res[[k]] <- list(M = M, f = fk, dk = dk, pk = pk)
+    }
+    # --- Desempleado del sector c
+    Uc_new <- hh + beta * (Lam * plus$Uc + (1 - Lam) *
+              (res$c$f * s$hirec * s$Wc + (1 - res$c$f * s$hirec) * s$Uc))
+    # --- Informal (solo sector d)
+    fd <- res$d$f
+    VI_new <- est$zI + beta * (Lam * plus$VI + (1 - Lam) *
+              (par$sigma * fd * s$hired * s$Wd + par$deltaI * s$Ud +
+               (1 - par$sigma * fd * s$hired - par$deltaI) * s$VI))
+    # --- Desempleado del sector d, con las opciones de abrir negocio y reasignarse
+    abrir    <- pmax(s$VI - s$Ud, 0)
+    reasig   <- pmax(s$Uc - ze - s$Ud, 0)
+    alpha_t  <- est$alpha
+    Ud_new <- hh + beta * (Lam * plus$Ud + (1 - Lam) *
+              (fd * s$hired * s$Wd + (1 - fd * s$hired) * s$Ud +
+               alpha_t * abrir + par$chi * reasig))
+    VI_new <- pmax(VI_new, Ud_new)   # cierre voluntario: V_I >= U_d
+    Unew <- list(c = Uc_new, d = Ud_new)
+    # --- Salarios: Nash con piso en el mínimo
+    for (k in c("c", "d")) {
+      dk <- res[[k]]$dk; pk <- res[[k]]$pk
+      Uk <- Unew[[k]]
+      S  <- res[[k]]$M - Uk                       # excedente
+      WN <- Uk + par$eta * S
+      JN <- (1 + par$tau) * (1 - par$eta) * S
+      Wplus <- plus[[paste0("W", k)]]; Jplus <- plus[[paste0("J", k)]]
+      Wsig  <- s[[paste0("W", k)]];    Jsig  <- s[[paste0("J", k)]]
+      cont_W <- beta * (Lam * Wplus + (1 - Lam) * (dk * s[[paste0("U", k)]] + (1 - dk) * Wsig))
+      wN <- WN - kap - cont_W                     # salario implícito de Nash
+      # Valores con salario mínimo
+      Wm <- par$wbar + kap + cont_W
+      Jm <- pk * x - (1 + par$tau) * par$wbar +
+            beta * (Lam * Jplus + (1 - Lam) * (1 - dk) * Jsig)
+      usa_min <- wN < par$wbar
+      W <- ifelse(usa_min, Wm, WN)
+      J <- ifelse(usa_min, Jm, JN)
+      w <- ifelse(usa_min, par$wbar, wN)
+      hire <- as.numeric(J >= 0 & W >= Uk)
+      res[[k]]$W <- W; res[[k]]$J <- J; res[[k]]$w <- w; res[[k]]$hire <- hire
+    }
+    out[[j]] <- list(Ud = Unew$d, VI = VI_new, Uc = Unew$c,
+                     Wd = res$d$W, Jd = res$d$J, wd = res$d$w, hired = res$d$hire,
+                     Wc = res$c$W, Jc = res$c$J, wc = res$c$w, hirec = res$c$hire,
+                     prefI = as.numeric(VI_new >= Ud_new + 1e-12),
+                     reasig = as.numeric(Unew$c - ze > Unew$d))
+  }
+  out
+}
+
+valores_iniciales <- function(par, rj) {
+  n <- length(rj$x); z <- rep(0, n)
+  v <- list(Ud = z + par$h / par$r, VI = z + par$h / par$r, Uc = z + par$h / par$r,
+            Wd = z + par$h / par$r, Jd = z, Wc = z + par$h / par$r, Jc = z,
+            hired = z + 1, hirec = z + 1, prefI = z, reasig = z, wd = z, wc = z)
+  list(y = v, o = v)
+}
+
+# Iteración de valores en el estado estacionario (dadas theta, p, zI, alpha)
+resolver_valores_ss <- function(est, par, rj, Omega_bar, v0 = NULL,
+                                tol = 1e-8, maxit = 20000) {
+  v <- if (is.null(v0)) valores_iniciales(par, rj) else v0
+  for (it in 1:maxit) {
+    vn <- paso_valores(v, est, par, rj, Omega_bar)
+    dif <- max(abs(vn$y$Ud - v$y$Ud), abs(vn$o$Ud - v$o$Ud),
+               abs(vn$y$Wd - v$y$Wd), abs(vn$y$Jd - v$y$Jd),
+               abs(vn$y$Uc - v$y$Uc), abs(vn$y$VI - v$y$VI))
+    v <- vn
+    if (dif < tol) break
+  }
+  attr(v, "iter") <- it
+  v
+}
+```
+
+### Leyes de movimiento
+
+La función `paso_masas()` mueve las masas de trabajadores un mes. Incluye la entrada de jóvenes, el envejecimiento, los flujos del mercado laboral y el cierre voluntario de negocios.
+
+```{r}
+#| label: masas
+# Masas por punto de la rejilla. Un paso mensual.
+paso_masas <- function(m, v, est, par, rj, dem) {
+  fd <- f_theta(est$theta[["d"]], par); fc <- f_theta(est$theta[["c"]], par)
+  out <- list()
+  for (j in c("y", "o")) {
+    Lam <- if (j == "y") par$phi else par$rho
+    a <- m[[j]]; pol <- v[[j]]
+    # Entradas a la edad j
+    if (j == "y") {
+      Eud <- par$iota[["d"]] * rj$g * par$mu * dem$Nr
+      Euc <- par$iota[["c"]] * rj$g * par$mu * dem$Nr
+      Ei <- 0; End <- 0; Enc <- 0
+    } else {
+      y <- m$y
+      Eud <- par$phi * y$ud; Euc <- par$phi * y$uc
+      Ei <- par$phi * y$i;   End <- par$phi * y$nd; Enc <- par$phi * y$nc
+    }
+    aI <- est$alpha * pol$prefI
+    cR <- par$chi * pol$reasig
+    hd <- fd * pol$hired; hc <- fc * pol$hirec
+    ud <- a$ud + Eud + par$delta[["d"]] * a$nd + par$deltaI * a$i -
+          (aI + hd + cR + Lam) * a$ud
+    i  <- a$i + Ei + aI * a$ud - (par$sigma * hd + par$deltaI + Lam) * a$i
+    nd <- a$nd + End + hd * (a$ud + par$sigma * a$i) - (par$delta[["d"]] + Lam) * a$nd
+    uc <- a$uc + Euc + cR * a$ud + par$delta[["c"]] * a$nc - (hc + Lam) * a$uc
+    nc <- a$nc + Enc + hc * a$uc - (par$delta[["c"]] + Lam) * a$nc
+    # Cierre voluntario: quienes ya no prefieren la informalidad cierran
+    cierre <- i * (1 - pol$prefI)
+    i <- i - cierre; ud <- ud + cierre
+    out[[j]] <- list(ud = ud, i = i, nd = nd, uc = uc, nc = nc)
+  }
+  out
+}
+
+masas_iniciales <- function(par, rj, dem) {
+  mk <- function(N) list(ud = par$iota[["d"]] * rj$g * N, i = 0 * rj$g,
+                         nd = 0 * rj$g, uc = par$iota[["c"]] * rj$g * N, nc = 0 * rj$g)
+  list(y = mk(dem$Ny), o = mk(dem$No))
+}
+
+resolver_masas_ss <- function(v, est, par, rj, dem, m0 = NULL, tol = 1e-11, maxit = 50000) {
+  m <- if (is.null(m0)) masas_iniciales(par, rj, dem) else m0
+  for (it in 1:maxit) {
+    mn <- paso_masas(m, v, est, par, rj, dem)
+    dif <- max(sapply(c("y", "o"), function(j)
+      max(sapply(names(mn[[j]]), function(s) max(abs(mn[[j]][[s]] - m[[j]][[s]]))))))
+    m <- mn
+    if (dif < tol) break
+  }
+  attr(m, "iter") <- it
+  m
+}
+```
+
+### Agregados y libre entrada
+
+```{r}
+#| label: agregados
+agregados <- function(m, v, par, dem) {
+  tot <- function(s) sum(m$y[[s]]) + sum(m$o[[s]])
+  u  <- tot("ud") + tot("uc"); i <- tot("i")
+  nd <- tot("nd"); nc <- tot("nc")
+  formal_o <- sum(m$o$nd) + sum(m$o$nc)
+  cotiz <- function(j) par$tau * (sum(v[[j]]$wd * m[[j]]$nd) + sum(v[[j]]$wc * m[[j]]$nc))
+  c(desempleo = u, informalidad = i / (1 - u), empleo_formal_d = nd,
+    empleo_formal_c = nc, fuerza_laboral = u + i + nd + nc,
+    pi = formal_o / dem$No, cotiz_y = cotiz("y"), cotiz_o = cotiz("o"),
+    informalidad_y = sum(m$y$i) / (dem$Ny - sum(m$y$ud) - sum(m$y$uc)),
+    informalidad_o = sum(m$o$i) / (dem$No - sum(m$o$ud) - sum(m$o$uc)))
+}
+
+# Valor esperado de un puesto para una vacante del sector k (libre entrada)
+valor_esperado_J <- function(m, v, par, k) {
+  if (k == "d") {
+    w8 <- function(j) m[[j]]$ud + par$sigma * m[[j]]$i
+    S  <- sum(w8("y")) + sum(w8("o"))
+    EJ <- (sum(w8("y") * v$y$Jd * v$y$hired) + sum(w8("o") * v$o$Jd * v$o$hired)) / S
+  } else {
+    S  <- sum(m$y$uc) + sum(m$o$uc)
+    EJ <- (sum(m$y$uc * v$y$Jc * v$y$hirec) + sum(m$o$uc * v$o$Jc * v$o$hirec)) / S
+  }
+  list(EJ = EJ, S = S)
+}
+
+theta_libre_entrada <- function(EJ, par, k, s_k = par$s[[k]]) {
+  # c(1 - s_k)/q(theta) = EJ  ->  theta = (A*EJ/(c(1-s_k)))^(1/gamma)
+  ((par$A * max(EJ, 1e-12)) / (par$c * (1 - s_k)))^(1 / par$gamma)
+}
+```
+
+### Estado estacionario
+
+El estado estacionario se resuelve como un punto fijo anidado. Dadas las estrecheces $\theta_d$ y $\theta_c$ y la probabilidad de pensionarse $\bar\pi$: (1) se resuelven los valores por iteración; (2) se calculan las masas estacionarias; (3) se actualizan las estrecheces con la condición de libre entrada de cada sector y $\bar\pi$ con la fracción de mayores con empleo formal. Las actualizaciones se amortiguan y el ciclo se repite hasta que los cambios son menores que la tolerancia.
+
+```{r}
+#| label: estacionario
+resolver_ss <- function(par, theta0 = c(d = 1, c = 1), tol = 1e-7, maxit = 500,
+                        amort = 0.5, verbose = FALSE, inicio = NULL) {
+  rj <- rejilla(par); dem <- demografia(par)
+  beta <- 1 / (1 + par$r)
+  Oe <- par$B / (1 - beta * (1 - par$mu)); O0 <- par$b0 / (1 - beta * (1 - par$mu))
+  theta <- theta0; pibar <- 0.5; v <- NULL; m <- NULL
+  # Arranque en caliente desde otra solución (útil en la calibración)
+  if (!is.null(inicio)) { theta <- inicio$theta; pibar <- inicio$pibar
+                          if (length(inicio$m$y$ud) == par$nx) { v <- inicio$v; m <- inicio$m } }
+  for (it in 1:maxit) {
+    est <- list(theta = theta, p = par$p, zI = par$omega * par$p[["d"]], alpha = par$alpha)
+    Obar <- pibar * Oe + (1 - pibar) * O0
+    v <- resolver_valores_ss(est, par, rj, Obar, v0 = v)
+    m <- resolver_masas_ss(v, est, par, rj, dem, m0 = m)
+    ag <- agregados(m, v, par, dem)
+    th_new <- c(d = theta_libre_entrada(valor_esperado_J(m, v, par, "d")$EJ, par, "d"),
+                c = theta_libre_entrada(valor_esperado_J(m, v, par, "c")$EJ, par, "c"))
+    dif <- max(abs(log(th_new) - log(theta)), abs(ag[["pi"]] - pibar))
+    if (verbose) cat(sprintf("it %3d  theta_d=%.4f theta_c=%.4f pi=%.4f dif=%.2e\n",
+                             it, theta[["d"]], theta[["c"]], pibar, dif))
+    theta <- exp((1 - amort) * log(theta) + amort * log(th_new))
+    pibar <- (1 - amort) * pibar + amort * ag[["pi"]]
+    if (dif < tol) break
+  }
+  list(par = par, rj = rj, dem = dem, theta = theta, pibar = pibar,
+       Omega = c(e = Oe, cero = O0, bar = pibar * Oe + (1 - pibar) * O0),
+       v = v, m = m, agregados = agregados(m, v, par, dem), iter = it, dif = dif)
+}
+```
+
+### Transición tras el sismo
+
+La transición se resuelve iterando sobre la trayectoria completa de las estrecheces. Se parte de una conjetura (las estrecheces del estado estacionario en todos los meses); con ella se calculan los valores hacia atrás, desde el último mes, donde la economía ya volvió al estado estacionario, hasta el mes del sismo; con esos valores se simulan las masas hacia adelante, partiendo del estado estacionario con las destrucciones iniciales; y se actualiza la trayectoria con la libre entrada de cada mes. El proceso se repite hasta que la trayectoria converge. Los trabajadores conocen la trayectoria del choque desde que ocurre y mantienen $\bar\pi$ en su valor previo.
+
+```{r}
+#| label: transicion
+# choque: lista con eps_d, psi_d (productividad del sector dañado), eps_z, psi_z
+# (rendimiento informal; por defecto sigue a p_d), eps_c, psi_c (reconstrucción),
+# eps_a, psi_a (apertura de negocios), dF, dI (destrucciones iniciales) y,
+# opcionalmente, un programa de empleo en la reconstrucción: subsidio s_c
+# durante los primeros dur_s meses.
+trayectorias_choque <- function(ch, par, Tm) {
+  t <- 0:(Tm - 1)
+  pd <- par$p[["d"]] * (1 - ch$eps_d * exp(-ch$psi_d * t))
+  # La reconstrucción puede empezar con un rezago de ret_c meses (por defecto, 0)
+  rc <- if (is.null(ch[["ret_c"]])) 0 else ch[["ret_c"]]
+  pc <- par$p[["c"]] * (1 + ch$eps_c * exp(-ch$psi_c * pmax(t - rc, 0)) * (t >= rc))
+  zI <- par$omega * par$p[["d"]] * (1 - ch$eps_z * exp(-ch$psi_z * t))
+  al <- par$alpha * (1 - ch$eps_a * exp(-ch$psi_a * t))
+  sc <- if (is.null(ch[["s_c"]])) rep(par$s[["c"]], Tm) else ifelse(t < ch[["dur_s"]], ch[["s_c"]], par$s[["c"]])
+  # Instrumentos de política temporales (por defecto, apagados):
+  #   s_d, dur_sd: subsidio a las vacantes del sector dañado
+  #   dh, dur_h:   transferencia mensual a los desempleados
+  #   dz, dur_z:   transferencia mensual a los negocios informales
+  #   dzeta, dur_zeta: reducción del costo de reentrenarse
+  en <- function(x, d) if (is.null(x)) rep(0, Tm) else ifelse(t < d, x, 0)
+  # Acceso exacto con [[ ]]: con $ R completaría "dz" como "dzeta"
+  sd <- par$s[["d"]] + en(ch[["s_d"]], ch[["dur_sd"]])
+  dh <- en(ch[["dh"]], ch[["dur_h"]]); dz <- en(ch[["dz"]], ch[["dur_z"]])
+  dzeta <- en(ch[["dzeta"]], ch[["dur_zeta"]])
+  list(pd = pd, pc = pc, zI = zI + dz, alpha = al, sc = sc, sd = sd,
+       h = par$h + dh, zeta = par$zeta - dzeta, dh = dh, dz = dz, dzeta = dzeta)
+}
+
+resolver_transicion <- function(ss, ch, Tm = 240, tol = 1e-6, maxit = 300,
+                                amort = 0.3, verbose = FALSE) {
+  par <- ss$par; rj <- ss$rj; dem <- ss$dem
+  tr <- trayectorias_choque(ch, par, Tm)
+  Obar <- ss$Omega[["bar"]]          # pi-barra congelada en su valor previo
+  th <- matrix(rep(ss$theta, each = Tm), nrow = Tm, dimnames = list(NULL, c("d", "c")))
+  # Masas iniciales: estado estacionario con los saltos dF y dI
+  m0 <- ss$m
+  for (j in c("y", "o")) {
+    sF <- ch$dF * m0[[j]]$nd; sI <- ch$dI * m0[[j]]$i
+    m0[[j]]$nd <- m0[[j]]$nd - sF; m0[[j]]$i <- m0[[j]]$i - sI
+    m0[[j]]$ud <- m0[[j]]$ud + sF + sI
+  }
+  for (it in 1:maxit) {
+    # Hacia atrás: valores
+    V <- vector("list", Tm + 1); V[[Tm + 1]] <- ss$v
+    for (t in Tm:1) {
+      est <- list(theta = th[t, ], p = c(d = tr$pd[t], c = tr$pc[t]),
+                  zI = tr$zI[t], alpha = tr$alpha[t], h = tr$h[t], zeta = tr$zeta[t])
+      V[[t]] <- paso_valores(V[[t + 1]], est, par, rj, Obar)
+    }
+    # Hacia adelante: masas y libre entrada
+    M <- vector("list", Tm); M[[1]] <- m0
+    th_new <- th; serie <- matrix(NA, Tm, 10)
+    for (t in 1:Tm) {
+      est <- list(theta = th[t, ], p = c(d = tr$pd[t], c = tr$pc[t]),
+                  zI = tr$zI[t], alpha = tr$alpha[t], h = tr$h[t], zeta = tr$zeta[t])
+      th_new[t, "d"] <- theta_libre_entrada(valor_esperado_J(M[[t]], V[[t]], par, "d")$EJ, par, "d",
+                                            s_k = tr$sd[t])
+      th_new[t, "c"] <- theta_libre_entrada(valor_esperado_J(M[[t]], V[[t]], par, "c")$EJ, par, "c",
+                                            s_k = tr$sc[t])
+      serie[t, ] <- agregados(M[[t]], V[[t]], par, dem)
+      if (t < Tm) M[[t + 1]] <- paso_masas(M[[t]], V[[t]], est, par, rj, dem)
+    }
+    dif <- max(abs(log(th_new) - log(th)))
+    if (verbose) cat(sprintf("transición it %3d  dif=%.2e\n", it, dif))
+    th <- exp((1 - amort) * log(th) + amort * log(th_new))
+    if (dif < tol) break
+  }
+  colnames(serie) <- names(ss$agregados)
+  # Costo fiscal del programa (si lo hay): s_c * c * v_c, con v_c = theta_c * S_c
+  Sc <- sapply(1:Tm, function(t) valor_esperado_J(M[[t]], V[[t]], par, "c")$S)
+  Sd <- sapply(1:Tm, function(t) valor_esperado_J(M[[t]], V[[t]], par, "d")$S)
+  tot <- function(t, s) sum(M[[t]]$y[[s]]) + sum(M[[t]]$o[[s]])
+  u_t <- sapply(1:Tm, function(t) tot(t, "ud") + tot(t, "uc"))
+  i_t <- sapply(1:Tm, function(t) tot(t, "i"))
+  reas_t <- sapply(1:Tm, function(t) par$chi * (sum(M[[t]]$y$ud * V[[t]]$y$reasig) +
+                                               sum(M[[t]]$o$ud * V[[t]]$o$reasig)))
+  costo_prog <- tr$sc * par$c * th[, "c"] * Sc + (tr$sd - par$s[["d"]]) * par$c * th[, "d"] * Sd +
+                tr$dh * u_t + tr$dz * i_t + tr$dzeta * reas_t
+  serie <- as.data.frame(serie); serie$costo_programa <- costo_prog
+  list(serie = serie, theta = th, tray = tr, iter = it, dif = dif,
+       V0 = V[[1]], M = M)
+}
+
+# Costo pensional por generación: valor presente de las cotizaciones perdidas
+costo_pensional <- function(tr_con, ss, Tm = nrow(tr_con$serie)) {
+  beta <- 1 / (1 + ss$par$r); dsc <- beta^(0:(Tm - 1))
+  c(jovenes = sum(dsc * (ss$agregados[["cotiz_y"]] - tr_con$serie$cotiz_y)),
+    mayores = sum(dsc * (ss$agregados[["cotiz_o"]] - tr_con$serie$cotiz_o)))
+}
+```
+
+### Verificación: reducción al modelo básico
+
+```{r}
+#| label: verificacion-funcion
+# Sin informalidad, un sector, sin edades, un solo tipo, sin cotización ni mínimo:
+# el modelo debe reproducir la creación de empleo del modelo básico.
+verificar_dmp <- function() {
+  par <- parametros_base()
+  par$alpha <- 0; par$chi <- 0; par$iota <- c(d = 1 - 1e-9, c = 1e-9)
+  par$tau <- 0; par$wbar <- 0; par$kappa <- c(y = 0, o = 0)
+  par$nx <- 1; par$xmin <- 1; par$xmax <- 1
+  par$phi <- 1e-9; par$rho <- 1e-9; par$mu <- 1e-9
+  ss <- resolver_ss(par)
+  # Solución analítica en tiempo discreto: J = (1-eta) S, S = (y-h)/(1 - beta(1-delta-f*eta))
+  beta <- 1 / (1 + par$r); y <- 1; dl <- par$delta[["d"]]
+  ec <- function(th) {
+    f <- f_theta(th, par)
+    S <- (y - par$h) / (1 - beta * (1 - dl - f * par$eta))
+    (1 - par$eta) * S - par$c / q_theta(th, par)
+  }
+  th_analitico <- uniroot(ec, c(1e-4, 50))$root
+  c(theta_numerico = ss$theta[["d"]], theta_analitico = th_analitico,
+    error_relativo = abs(ss$theta[["d"]] / th_analitico - 1))
+}
+```
+
+## Verificación del código
+
+### Reducción al modelo básico
+
+Si se apagan la informalidad, el sector de reconstrucción, las edades, la heterogeneidad, la cotización y el salario mínimo, el modelo debe reproducir la condición de creación de empleo del modelo básico, que en tiempo discreto tiene solución analítica. La prueba compara la estrechez que da el código con la que da la fórmula.
+
+```{r}
+#| label: prueba-dmp
+v_dmp <- verificar_dmp()
+knitr::kable(t(round(v_dmp, 8)), caption = "Reducción al modelo básico")
+stopifnot(v_dmp[["error_relativo"]] < 1e-4)
+```
+
+## Estado estacionario antes del sismo
+
+```{r}
+#| label: ss
+par <- parametros_base()
+ss  <- resolver_ss(par)
+ag  <- ss$agregados
+knitr::kable(data.frame(
+  Variable = c("Estrechez sector dañado", "Estrechez reconstrucción",
+               "Tasa de desempleo", "Proporción de ocupados informales",
+               "Empleo formal, sector dañado", "Empleo formal, reconstrucción",
+               "Probabilidad de pensionarse"),
+  Valor = round(c(ss$theta[["d"]], ss$theta[["c"]], ag[["desempleo"]], ag[["informalidad"]],
+                  ag[["empleo_formal_d"]], ag[["empleo_formal_c"]], ss$pibar), 4)),
+  caption = sprintf("Estado estacionario (convergió en %d iteraciones)", ss$iter))
+```
+
+```{r}
+#| label: fig-politicas
+#| fig-cap: "Salario y decisiones por productividad (trabajadores jóvenes del sector dañado)."
+x <- ss$rj$x; vy <- ss$v$y
+par(mar = c(4, 4, 1, 1))
+plot(x, vy$wd, type = "l", lwd = 2, xlab = "Productividad x", ylab = "Salario formal",
+     ylim = c(0, max(vy$wd)))
+abline(h = ss$par$wbar, lty = 2)
+rug(x[vy$prefI == 1], col = "firebrick", lwd = 2)
+legend("topleft", bty = "n", lwd = c(2, 1, 2), lty = c(1, 2, 1),
+       col = c("black", "black", "firebrick"),
+       legend = c("Salario", "Salario mínimo", "Prefieren la informalidad"))
+```
+
+Momentos del estado estacionario frente a los objetivos de calibración:
+
+```{r}
+#| label: momentos-ss
+knitr::kable(data.frame(Momento = names(momentos(ss)), Modelo = round(momentos(ss), 3),
+                        row.names = NULL),
+             caption = "Momentos implícitos (tasas mensuales para las transiciones)")
+```
+
+### Unicidad y conservación de la masa
+
+La existencia y la unicidad del equilibrio en el modelo completo se verifican numéricamente: el estado estacionario se resuelve desde varios puntos de partida y debe converger al mismo resultado. También se comprueba que la fuerza laboral suma uno.
+
+```{r}
+#| label: unicidad
+inicios <- list(c(d = 1, c = 1), c(d = 0.2, c = 3), c(d = 3, c = 0.2))
+res <- t(sapply(inicios, function(t0) {
+  s <- resolver_ss(par, theta0 = t0)
+  c(theta0_d = t0[["d"]], theta0_c = t0[["c"]], theta_d = s$theta[["d"]],
+    theta_c = s$theta[["c"]], fuerza_laboral = s$agregados[["fuerza_laboral"]])
+}))
+knitr::kable(round(res, 6), caption = "Convergencia desde distintos puntos de partida")
+stopifnot(max(apply(res[, c("theta_d", "theta_c")], 2, function(z) diff(range(z)))) < 1e-4)
+```
+
+Con costos de reentrenamiento bajos ($\zeta$ cercano a 3 con los parámetros ilustrativos) el modelo tiene más de un estado estacionario: en uno el sector de reconstrucción es pequeño y en otro absorbe a buena parte de la fuerza laboral. Por eso esta prueba debe repetirse con los parámetros calibrados.
+
+### Sensibilidad a la rejilla
+
+El umbral de informalidad separa a los trabajadores por productividad. Con una rejilla gruesa, un punto con mucha masa puede cruzar el umbral de una vez y producir saltos en las trayectorias que son un artefacto numérico. La prueba compara el efecto del sismo con la rejilla de trabajo y con una de la mitad de puntos; la diferencia debe ser pequeña frente al efecto que se reporta.
+
+```{r}
+#| label: rejilla
+central <- list(eps_d = 0.10, psi_d = 1/12, eps_z = 0.10, psi_z = 1/12,
+                eps_c = 0.50, psi_c = 1/24, eps_a = 0.30, psi_a = 1/12,
+                dF = 0.05, dI = 0.10)
+efecto_rejilla <- function(nx) {
+  p <- parametros_base(); p$nx <- nx
+  s0 <- resolver_ss(p); s <- resolver_transicion(s0, central, Tm = 180)$serie
+  c(puntos = nx,
+    informalidad_6m  = 100 * (s$informalidad[7]  - s0$agregados[["informalidad"]]),
+    informalidad_24m = 100 * (s$informalidad[25] - s0$agregados[["informalidad"]]),
+    desempleo_6m     = 100 * (s$desempleo[7]     - s0$agregados[["desempleo"]]))
+}
+knitr::kable(round(rbind(efecto_rejilla(par$nx / 2), efecto_rejilla(par$nx)), 3),
+             caption = "Efecto del sismo según el número de puntos de la rejilla (p.p.)")
+```
+
+## El sismo
+
+El escenario central combina los choques de la formulación: la productividad del sector dañado cae 10\,\% y se recupera con una vida media de unos ocho meses, el rendimiento informal cae en la misma proporción (porque $z_I = \omega p_d$), la reconstrucción eleva la productividad de su sector, se reduce temporalmente la apertura de negocios y, en el momento del sismo, se destruye el 5\,\% de los empleos formales del sector dañado y el 10\,\% de los negocios informales. Todos estos valores son ilustrativos.
+
+```{r}
+#| label: choque
+Tm <- 180
+tr <- resolver_transicion(ss, central, Tm = Tm)
+cat(sprintf("La transición convergió en %d iteraciones (diferencia máxima %.1e).\n",
+            tr$iter, tr$dif))
+stopifnot(max(abs(tr$serie$fuerza_laboral - 1)) < 1e-8)
+```
+
+```{r}
+#| label: fig-transicion
+#| fig-cap: "Respuesta del mercado laboral al sismo (desviación frente al estado estacionario, puntos porcentuales)."
+#| fig-height: 6
+meses <- 0:(Tm - 1); hz <- meses <= 96
+desv <- function(s, v) 100 * (s[[v]] - ag[[v]])
+op <- par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))
+for (v in c("desempleo", "informalidad", "empleo_formal_d", "empleo_formal_c")) {
+  plot(meses[hz], desv(tr$serie, v)[hz], type = "l", lwd = 2, xlab = "Meses desde el sismo",
+       ylab = "p.p.", main = c(desempleo = "Desempleo", informalidad = "Informalidad",
+       empleo_formal_d = "Empleo formal, sector dañado",
+       empleo_formal_c = "Empleo formal, reconstrucción")[[v]])
+  abline(h = 0, lty = 2)
+}
+par(op)
+```
+
+## Descomposición de los canales
+
+Para separar las fuerzas del problema, el choque central se divide en tres escenarios parciales. En el **colchón informal** solo cae la productividad del empleo formal dañado y se destruyen sus puestos; el rendimiento de los negocios no cambia. En el **colchón roto** solo caen el rendimiento y la apertura de los negocios informales y se destruyen negocios. En la **atracción de la reconstrucción** solo sube la productividad de ese sector. Como el modelo no es lineal, la suma de los tres no tiene por qué igualar el efecto total; la diferencia mide la interacción entre canales.
+
+```{r}
+#| label: canales
+cero <- list(eps_d = 0, psi_d = 1/12, eps_z = 0, psi_z = 1/12, eps_c = 0, psi_c = 1/24,
+             eps_a = 0, psi_a = 1/12, dF = 0, dI = 0)
+esc <- list(
+  "Colchón informal"        = modifyList(cero, list(eps_d = 0.10, dF = 0.05)),
+  "Colchón roto"            = modifyList(cero, list(eps_z = 0.10, eps_a = 0.30, dI = 0.10)),
+  "Atracción reconstrucción"= modifyList(cero, list(eps_c = 0.50)),
+  "Choque completo"         = central)
+efectos <- t(sapply(esc, function(ch) {
+  s <- resolver_transicion(ss, ch, Tm = Tm)$serie
+  c(informalidad_6m  = desv(s, "informalidad")[7],
+    informalidad_24m = desv(s, "informalidad")[25],
+    desempleo_6m     = desv(s, "desempleo")[7],
+    desempleo_24m    = desv(s, "desempleo")[25])
+}))
+knitr::kable(round(efectos, 3),
+  caption = "Efecto de cada canal (puntos porcentuales frente al estado estacionario)")
+```
+
+## Costo pensional por generación
+
+El costo pensional del sismo para cada grupo de edad es el valor presente de las cotizaciones que deja de recibir el sistema frente al estado estacionario, como en la ecuación del costo por generación del marco teórico. Se expresa en las unidades del modelo (la productividad mediana de un mes). Un valor negativo significa que el sistema recibe más cotizaciones que sin el sismo: ocurre cuando el auge de la reconstrucción formaliza empleo y eleva salarios más de lo que el choque destruye.
+
+```{r}
+#| label: costo
+cp <- costo_pensional(tr, ss)
+knitr::kable(data.frame(Grupo = c("Jóvenes", "Mayores"),
+  `Costo por grupo` = round(cp, 4),
+  `Costo por trabajador` = round(cp / c(ss$dem$Ny, ss$dem$No), 4), check.names = FALSE),
+  caption = "Valor presente de las cotizaciones perdidas")
+```
+
+## Programa de empleo temporal en la reconstrucción
+
+El programa se modela como un subsidio al costo de las vacantes del sector de reconstrucción durante los primeros 24 meses tras el sismo.
+
+```{r}
+#| label: politica
+prog <- modifyList(central, list(s_c = 0.4, dur_s = 24))
+trp  <- resolver_transicion(ss, prog, Tm = Tm)
+comp <- rbind(
+  "Sin programa" = c(desempleo_12m = desv(tr$serie, "desempleo")[13],
+                     informalidad_12m = desv(tr$serie, "informalidad")[13],
+                     costo_pensional = sum(costo_pensional(tr, ss)), costo_programa = 0),
+  "Con programa" = c(desempleo_12m = desv(trp$serie, "desempleo")[13],
+                     informalidad_12m = desv(trp$serie, "informalidad")[13],
+                     costo_pensional = sum(costo_pensional(trp, ss)),
+                     costo_programa = sum((1 / (1 + par$r))^(meses) * trp$serie$costo_programa)))
+knitr::kable(round(comp, 4), caption = "Programa de empleo temporal: efectos y costos")
+```
+
+## Escenarios adicionales
+
+Esta sección recorre tres familias de escenarios. Tarda varios minutos, así que sus bloques usan `cache: true`: después de la primera ejecución, RStudio solo los repite si cambia su código.
+
+```{r}
+#| label: efecto-fn
+efecto <- function(ss, ch, Tm = 180) {
+  tr <- resolver_transicion(ss, ch, Tm = Tm); s <- tr$serie; a <- ss$agregados
+  cp <- costo_pensional(tr, ss)
+  g  <- sapply(c("y", "o"), function(j) max(tr$V0[[j]]$Uc - ss$par$zeta - tr$V0[[j]]$Ud))
+  c(inf_6m  = 100 * (s$informalidad[7]  - a[["informalidad"]]),
+    inf_24m = 100 * (s$informalidad[25] - a[["informalidad"]]),
+    des_6m  = 100 * (s$desempleo[7]     - a[["desempleo"]]),
+    des_24m = 100 * (s$desempleo[25]    - a[["desempleo"]]),
+    costo_jov = cp[["jovenes"]], costo_may = cp[["mayores"]],
+    gan_reasig_jov = g[["y"]], gan_reasig_may = g[["o"]],
+    costo_prog = sum(s$costo_programa / (1 + ss$par$r)^(0:(Tm - 1))))
+}
+```
+
+### Tamaño y composición del choque
+
+El escenario central se compara con un daño más leve y uno más severo, con un colchón informal intacto o más roto, y con auges de reconstrucción de distinta duración y tamaño. Las columnas `gan_reasig` miden, en el mes del sismo, la ganancia máxima de reasignarse por edad: con valores negativos nadie se reasigna.
+
+```{r}
+#| label: escenarios-choque
+#| cache: true
+varA <- list(
+  "Central"                     = central,
+  "Daño leve"                   = modifyList(central, list(eps_d = 0.05, dF = 0.025)),
+  "Daño severo"                 = modifyList(central, list(eps_d = 0.20, dF = 0.10)),
+  "Sin colchón roto"            = modifyList(central, list(eps_z = 0, eps_a = 0, dI = 0)),
+  "Colchón muy roto"            = modifyList(central, list(eps_z = 0.20, eps_a = 0.60, dI = 0.20)),
+  "Reconstrucción de 1 año"     = modifyList(central, list(psi_c = 1/12)),
+  "Reconstrucción de 5 años"    = modifyList(central, list(psi_c = 1/60)),
+  "Reconstrucción de 10 años"   = modifyList(central, list(psi_c = 1/120)),
+  "Sin reconstrucción"          = modifyList(central, list(eps_c = 0)),
+  "Reconstrucción pequeña"      = modifyList(central, list(eps_c = 0.25)))
+A <- t(sapply(varA, efecto, ss = ss))
+knitr::kable(round(A[, -9], 3), caption = "Efectos en p.p. y costos en valor presente")
+```
+
+La persistencia de la reconstrucción decide quién se reasigna. Si el auge es corto, ganan más los mayores, porque la desventaja permanente del sector de reconstrucción les pesa menos al tener un horizonte laboral más corto. Si el auge dura diez años, ganan más los jóvenes. Por eso la afirmación de que los mayores se reasignan menos depende de cuánto dure el auge.
+
+### Parámetros estructurales
+
+Cada fila resuelve un estado estacionario nuevo y le aplica el choque central.
+
+```{r}
+#| label: escenarios-estructurales
+#| cache: true
+varB <- list("zeta = 6" = list(zeta = 6), "zeta = 8" = list(zeta = 8),
+             "sigma = 0.2" = list(sigma = 0.2), "sigma = 0.6" = list(sigma = 0.6),
+             "salario mínimo 0.45" = list(wbar = 0.45), "salario mínimo 0.65" = list(wbar = 0.65),
+             "eta = 0.3" = list(eta = 0.3), "eta = 0.7" = list(eta = 0.7),
+             "omega = 0.35" = list(omega = 0.35), "omega = 0.65" = list(omega = 0.65))
+B <- t(sapply(varB, function(d) {
+  s1 <- resolver_ss(modifyList(par, d)); mo <- momentos(s1)
+  c(des_ss = mo[["desempleo"]], inf_ss = mo[["informalidad"]], kaitz = mo[["kaitz"]],
+    efecto(s1, central)[c("inf_6m", "inf_24m", "des_6m", "des_24m", "costo_jov", "costo_may")])
+}))
+knitr::kable(round(B, 3), caption = "Sensibilidad a los parámetros estructurales")
+```
+
+### Diseño del programa de empleo
+
+```{r}
+#| label: escenarios-programa
+#| cache: true
+varC <- expand.grid(s_c = c(0.2, 0.4, 0.6), meses = c(12, 24, 36))
+C <- t(apply(varC, 1, function(z) {
+  e <- efecto(ss, modifyList(central, list(s_c = z[["s_c"]], dur_s = z[["meses"]])))
+  c(s_c = z[["s_c"]], meses = z[["meses"]],
+    e[c("inf_6m", "inf_24m", "des_6m", "des_24m", "costo_prog")])
+}))
+C <- cbind(C, reduccion_des_6m_por_costo = (A["Central", "des_6m"] - C[, "des_6m"]) / C[, "costo_prog"])
+knitr::kable(round(C, 3), caption = "Subsidio a las vacantes de la reconstrucción")
+```
+
+## Calibración y simulación
+
+Esta sección lleva el modelo a los datos de Cali. Corresponde a la sección de calibración y simulación del documento. Es la parte más larga del documento; los bloques usan `cache: true`, así que después solo se repiten si cambia su código.
+
+### Calibración del estado estacionario
+
+Parámetros externos: $\gamma = 0{,}4$ (Quijano et al., 2026, implican $\gamma<1/2$) y $\alpha = 0{,}5$ (supuesto). Tres parámetros se calibran para reproducir el promedio de Cali entre septiembre–noviembre de 2025 y mayo–julio de 2026: el salario mínimo $\bar w$ apunta a la informalidad (47,0 %), la eficiencia $A$ al desempleo (8,6 %) y la fracción de entrantes a la construcción $\iota_c$ a su participación en el empleo formal (6 %). Cada parámetro se corrige en proporción a la brecha de su momento hasta que todas son menores al 1 %. El índice de Kaitz se reporta pero no se usa como objetivo.
+
+```{r}
+#| label: calibracion
+#| cache: true
+objetivos <- c(desempleo = 0.086, informalidad = 0.470, kaitz = 0.85, part_c = 0.06)
+momentos_cal <- function(ss) {
+  m <- ss$m; v <- ss$v; a <- ss$agregados
+  w <- c(v$y$wd, v$o$wd, v$y$wc, v$o$wc); n <- c(m$y$nd, m$o$nd, m$y$nc, m$o$nc)
+  o <- order(w); cw <- cumsum(n[o]) / sum(n); med <- w[o][which(cw >= 0.5)[1]]
+  c(desempleo = a[["desempleo"]], informalidad = a[["informalidad"]],
+    kaitz = ss$par$wbar / med,
+    part_c = a[["empleo_formal_c"]] / (a[["empleo_formal_d"]] + a[["empleo_formal_c"]]))
+}
+calibrar <- function(p, maxit = 40, tol = 0.004, ini = NULL) {
+  ss <- ini
+  for (it in 1:maxit) {
+    ss <- resolver_ss(p, inicio = ss); mo <- momentos_cal(ss)
+    dev <- mo / objetivos - 1
+    cat(sprintf("it %2d  u=%.4f inf=%.4f kaitz=%.3f pc=%.4f | wbar=%.4f alpha=%.4f A=%.4f iota_c=%.4f | %.1fs\n",
+        it, mo[1], mo[2], mo[3], mo[4], p$wbar, p$alpha, p$A, p$iota[["c"]], 0))
+    if (max(abs(dev[-3])) < tol) break
+    p$wbar  <- p$wbar  * (objetivos[["informalidad"]] / mo[["informalidad"]])^0.15
+    p$A     <- p$A * (mo[["desempleo"]] / objetivos[["desempleo"]])^1.5
+    ic <- min(0.5, p$iota[["c"]] * (objetivos[["part_c"]] / mo[["part_c"]]))
+    p$iota  <- c(d = 1 - ic, c = ic)
+  }
+  list(par = p, ss = ss, momentos = mo, iter = it)
+}
+pcal <- parametros_base(); pcal$gamma <- 0.4; pcal$nx <- 300
+pcal$wbar <- 0.843; pcal$alpha <- 0.5; pcal$A <- 1.42; pcal$iota <- c(d = 0.9376, c = 0.0624)
+r <- calibrar(pcal, maxit = 15, tol = 0.01)
+ss_cal <- r$ss; par_cal <- r$par
+knitr::kable(data.frame(Momento = names(objetivos), Datos = objetivos,
+                        Modelo = round(r$momentos, 4), row.names = NULL),
+             caption = "Momentos objetivo y del modelo calibrado")
+```
+
+```{r}
+#| label: calibracion-verif
+#| cache: true
+for (th0 in list(c(d = 0.2, c = 3), c(d = 3, c = 0.2)))
+  stopifnot(max(abs(resolver_ss(par_cal, theta0 = th0)$theta - ss_cal$theta)) < 1e-4)
+knitr::kable(round(momentos(ss_cal), 4), caption = "Momentos del modelo calibrado")
+```
+
+### Calibración del choque
+
+El efecto del sismo en el primer trimestre (agosto–octubre de 2026) se mide frente al agregado de ciudades: desempleo de Cali +1,3 puntos frente a +0,6 en 23 ciudades, e informalidad −1,4 frente a −1,9 en 13 ciudades. Los objetivos son +0,7 y +0,5 puntos. Dos factores escalan el daño formal ($k_F$) y el informal ($k_I \ge 0$) y se eligen por Newton, sin reconstrucción, que empieza con un rezago de seis meses.
+
+```{r}
+#| label: choque-cal
+#| cache: true
+base_ch <- list(eps_d = 0.10, psi_d = 1/12, eps_z = 0.10, psi_z = 1/12, eps_c = 0, psi_c = 1/24,
+                eps_a = 0.30, psi_a = 1/12, dF = 0.05, dI = 0.10, ret_c = 6)
+arma <- function(k) modifyList(base_ch, list(eps_d = 0.10*k[1], dF = 0.05*k[1],
+                     eps_z = 0.10*k[2], eps_a = min(0.95, 0.30*k[2]), dI = min(0.95, 0.10*k[2])))
+obj <- c(inf = 0.5, des = 0.7)
+mom1 <- function(k) { s <- resolver_transicion(ss_cal, arma(k), Tm = 180)$serie; a <- ss_cal$agregados
+  c(inf = 100*(mean(s$informalidad[1:3]) - a[["informalidad"]]),
+    des = 100*(mean(s$desempleo[1:3]) - a[["desempleo"]])) }
+k <- c(0.9, 0.05)
+for (it in 1:5) {
+  m0 <- mom1(k); if (max(abs(m0 - obj)) < 0.03) break
+  h <- 0.1; J <- cbind((mom1(k + c(h, 0)) - m0)/h, (mom1(k + c(0, h)) - m0)/h)
+  k <- pmax(0, k + solve(J, obj - m0))
+}
+choque <- arma(k)
+knitr::kable(rbind(Datos = obj, Modelo = round(mom1(k), 3)),
+             caption = sprintf("Primer trimestre (k_F = %.3f, k_I = %.3f)", k[1], k[2]))
+```
+
+### Escenarios
+
+```{r}
+#| label: escenarios-cal
+#| cache: true
+ss <- ss_cal; par <- par_cal
+Tm <- 180; a0 <- ss$agregados
+serie_de <- function(ch) resolver_transicion(ss, ch, Tm = Tm)
+resumen <- function(tr, s0 = ss) {
+  s <- tr$serie; a <- s0$agregados; cp <- costo_pensional(tr, s0)
+  g <- sapply(c("y","o"), function(j) max(tr$V0[[j]]$Uc - s0$par$zeta - tr$V0[[j]]$Ud))
+  d <- function(v, t) 100 * (s[[v]][t] - a[[v]])
+  c(inf_trim1 = 100*(mean(s$informalidad[1:3]) - a[["informalidad"]]),
+    des_trim1 = 100*(mean(s$desempleo[1:3]) - a[["desempleo"]]),
+    inf_6m = d("informalidad", 7), inf_12m = d("informalidad", 13), inf_24m = d("informalidad", 25),
+    des_6m = d("desempleo", 7), des_12m = d("desempleo", 13), des_24m = d("desempleo", 25),
+    nc_12m = d("empleo_formal_c", 13),
+    costo_jov = cp[["jovenes"]], costo_may = cp[["mayores"]],
+    costo_jov_pt = cp[["jovenes"]]/s0$dem$Ny, costo_may_pt = cp[["mayores"]]/s0$dem$No,
+    gan_jov = g[["y"]], gan_may = g[["o"]],
+    costo_prog = sum(s$costo_programa / (1 + s0$par$r)^(0:(Tm - 1))))
+}
+recs <- c(0, 0.10, 0.25, 0.50)
+TR <- lapply(recs, function(e) serie_de(modifyList(choque, list(eps_c = e))))
+R1 <- t(sapply(TR, resumen)); rownames(R1) <- paste0("eps_c=", recs)
+knitr::kable(round(R1, 3), caption = "Tamaño de la reconstrucción")
+R2 <- t(sapply(c(12, 24, 60, 120), function(h)
+  resumen(serie_de(modifyList(choque, list(eps_c = 0.25, psi_c = 1/h))))))
+knitr::kable(round(R2, 3), caption = "Persistencia de la reconstrucción (1/psi_c = 12, 24, 60, 120)")
+roto <- list(Calibrado = choque,
+             Moderado = modifyList(choque, list(eps_z = 0.10, eps_a = 0.30, dI = 0.10)),
+             Severo   = modifyList(choque, list(eps_z = 0.20, eps_a = 0.60, dI = 0.20)))
+TRr <- lapply(roto, serie_de)
+knitr::kable(round(t(sapply(TRr, resumen)), 3), caption = "Colchón roto")
+central_cal <- modifyList(choque, list(eps_c = 0.10))
+varB <- list("gamma = 0.3" = list(gamma = 0.3), "gamma = 0.5" = list(gamma = 0.5),
+             "alpha = 0.3" = list(alpha = 0.3), "alpha = 0.7" = list(alpha = 0.7),
+             "sigma = 0.2" = list(sigma = 0.2), "sigma = 0.6" = list(sigma = 0.6),
+             "omega = 0.35" = list(omega = 0.35), "omega = 0.65" = list(omega = 0.65))
+R4 <- t(sapply(varB, function(d) { s1 <- resolver_ss(modifyList(par, d), inicio = ss)
+  c(des_ss = s1$agregados[["desempleo"]], inf_ss = s1$agregados[["informalidad"]],
+    resumen(resolver_transicion(s1, central_cal, Tm = Tm), s1)[c("inf_trim1", "des_trim1",
+            "inf_12m", "des_12m", "costo_jov_pt", "costo_may_pt")]) }))
+knitr::kable(round(R4, 3), caption = "Sensibilidad (sin recalibrar)")
+varC <- expand.grid(s_c = c(0.2, 0.4, 0.6), meses = c(12, 24, 36))
+b <- resumen(serie_de(central_cal))
+R5 <- t(apply(varC, 1, function(z) { e <- resumen(serie_de(modifyList(central_cal,
+        list(s_c = z[["s_c"]], dur_s = z[["meses"]]))))
+  c(s_c = z[["s_c"]], meses = z[["meses"]],
+    e[c("inf_12m", "des_12m", "nc_12m", "costo_prog")]) }))
+R5 <- cbind(R5, eficiencia = (b[["des_12m"]] - R5[, "des_12m"]) / R5[, "costo_prog"])
+knitr::kable(round(R5, 3), caption = "Subsidio a las vacantes de la reconstrucción")
+```
+
+```{r}
+#| label: fig-calibrado
+#| fig-cap: "Respuesta al sismo calibrado según el tamaño de la reconstrucción (p.p.)"
+#| fig-height: 6
+a0 <- ss_cal$agregados; meses <- 0:47
+pp <- function(s, v) 100 * (s[[v]][1:48] - a0[[v]])
+op <- par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))
+for (v in list(c("informalidad", "Informalidad"), c("desempleo", "Desempleo"),
+               c("empleo_formal_d", "Empleo formal, sector dañado"),
+               c("empleo_formal_c", "Empleo formal, reconstrucción"))) {
+  matplot(meses, sapply(TR, function(x) pp(x$serie, v[1])), type = "l", lty = c(1, 2, 4, 3),
+          col = 1, xlab = "Meses desde el sismo", ylab = "p.p.", main = v[2]); abline(h = 0, lty = 3)
+}
+legend("topright", c("Sin reconstrucción", "0,10", "0,25", "0,50"), lty = c(1, 2, 4, 3), bty = "n")
+par(op)
+```
+
+## Alternativas de política
+
+Esta sección compara las intervenciones de la sección de discusión sobre el escenario central (choque calibrado y reconstrucción moderada). Los instrumentos temporales se activan con campos de la lista del choque: `s_d`/`dur_sd` (subsidio a vacantes del sector dañado), `dh`/`dur_h` (transferencia a desempleados), `dz`/`dur_z` (transferencia a negocios informales) y `dzeta`/`dur_zeta` (abaratamiento del reentrenamiento). La retención se representa con una menor destrucción inicial `dF` y su costo se calcula aparte. Para pasar los costos a pesos, una unidad equivale a la fuerza laboral de Cali (unos 1,25 millones) por el salario mínimo de 2026 dividido entre $\bar w$.
+
+```{r}
+#| label: politicas
+#| cache: true
+ss <- ss_cal; par <- par_cal; central <- modifyList(choque, list(eps_c = 0.10))
+Tm <- 180; a0 <- ss$agregados; beta <- 1/(1 + par$r); dsc <- beta^(0:(Tm-1))
+corre <- function(ch) resolver_transicion(ss, ch, Tm = Tm)
+base <- corre(central); sb <- base$serie
+dFmasa <- central$dF * a0[["empleo_formal_d"]]
+w3 <- par$wbar / 3
+pol <- list(
+  "Retención (piloto, 20 %)"      = list(ch = modifyList(central, list(dF = central$dF * 0.8)), costo = 0.2 * dFmasa * w3 * 3),
+  "Retención ampliada (30 %)"      = list(ch = modifyList(central, list(dF = central$dF * 0.7)), costo = 0.3 * dFmasa * w3 * 3),
+  "Contratación, sector dañado"    = list(ch = modifyList(central, list(s_d = 0.4, dur_sd = 6)), costo = 0),
+  "Contratación, reconstrucción"   = list(ch = modifyList(central, list(s_c = 0.2, dur_s = 12)), costo = 0),
+  "Transferencia a desempleados"   = list(ch = modifyList(central, list(dh = w3, dur_h = 3)), costo = 0),
+  "Apoyo a micronegocios"          = list(ch = modifyList(central, list(dz = w3, dur_z = 3)), costo = 0),
+  "Reentrenamiento (SENA)"         = list(ch = modifyList(central, list(dzeta = par$zeta/2, dur_zeta = 12)), costo = 0))
+res <- t(sapply(pol, function(p) {
+  tr <- corre(p$ch); s <- tr$serie
+  costo <- p$costo + sum(dsc * s$costo_programa)
+  du_meses <- 100 * sum(sb$desempleo[1:24] - s$desempleo[1:24])
+  dcot <- sum(dsc * ((s$cotiz_y + s$cotiz_o) - (sb$cotiz_y + sb$cotiz_o)))
+  c(des_trim1 = 100*(mean(s$desempleo[1:3]) - a0[["desempleo"]]),
+    inf_trim1 = 100*(mean(s$informalidad[1:3]) - a0[["informalidad"]]),
+    inf_12m = 100*(s$informalidad[13] - a0[["informalidad"]]),
+    formal_12m = 100*((s$empleo_formal_d[13] + s$empleo_formal_c[13]) - (a0[["empleo_formal_d"]] + a0[["empleo_formal_c"]])),
+    u_meses_evitados = du_meses, cotiz_extra = dcot, costo = costo,
+    costo_neto = costo - dcot, eficiencia = du_meses / costo)
+}))
+b <- c(des_trim1 = 100*(mean(sb$desempleo[1:3]) - a0[["desempleo"]]),
+       inf_trim1 = 100*(mean(sb$informalidad[1:3]) - a0[["informalidad"]]),
+       inf_12m = 100*(sb$informalidad[13] - a0[["informalidad"]]),
+       formal_12m = 100*((sb$empleo_formal_d[13] + sb$empleo_formal_c[13]) - (a0[["empleo_formal_d"]] + a0[["empleo_formal_c"]])))
+knitr::kable(round(b, 3), caption = "Escenario central sin intervención")
+knitr::kable(round(res, 4), caption = "Alternativas de intervención (unidades del modelo)")
+# Salario mínimo 2027 (Decreto 1985 de 2026): +10,1 % nominal, cerca de +3,3 % real
+sm <- c(0, 0.033)
+SM <- t(sapply(sm, function(g) { s1 <- resolver_ss(modifyList(par, list(wbar = par$wbar * (1 + g))), inicio = ss)
+  a <- s1$agregados
+  c(alza_real = 100*g, desempleo = 100*a[["desempleo"]], informalidad = 100*a[["informalidad"]],
+    formal = 100*(a[["empleo_formal_d"]] + a[["empleo_formal_c"]]), cotiz = a[["cotiz_y"]] + a[["cotiz_o"]], pi = a[["pi"]]) }))
+knitr::kable(round(SM, 4), caption = "Salario mínimo 2027: estado estacionario con alzas reales")
+a_pesos <- 1.25e6 * 1750905 / par$wbar / 1e9    # miles de millones por unidad
+knitr::kable(data.frame(costo_mm = round(res[, "costo"] * a_pesos),
+                        miles_personas_mes = round(res[, "u_meses_evitados"] * 12.5, 1),
+                        millones_por_persona_mes = round(res[, "costo"] * a_pesos * 1e3 /
+                                                   (res[, "u_meses_evitados"] * 12.5e3), 1)),
+             caption = "Costos en pesos y desempleo evitado")
+```
+
+## Tablas y figuras del informe
+
+Este bloque guarda las tablas en `resultados/` y las figuras en `docs/img/`. Las cotizaciones perdidas se expresan en meses de la cotización promedio por trabajador de cada edad en el estado estacionario calibrado, como en el informe.
+
+```{r}
+#| label: exportar
+dir.create("resultados", showWarnings = FALSE); dir.create("docs/img", showWarnings = FALSE, recursive = TRUE)
+cot <- c(y = ss_cal$agregados[["cotiz_y"]] / ss_cal$dem$Ny, o = ss_cal$agregados[["cotiz_o"]] / ss_cal$dem$No)
+meses_cot <- function(R) { R <- as.data.frame(R)
+  R$meses_cotiz_jov <- R$costo_jov_pt / cot[["y"]]; R$meses_cotiz_may <- R$costo_may_pt / cot[["o"]]; R }
+guardar <- function(x, f) write.csv(cbind(caso = rownames(x), round(as.data.frame(x), 4)),
+                                    file.path("resultados", f), row.names = FALSE)
+xm <- (1 + par_cal$tau) * par_cal$wbar / par_cal$p[["d"]]
+mom_cal <- c(momentos(ss_cal), bajo_umbral = sum(ss_cal$rj$g[ss_cal$rj$x < xm]),
+             informalidad_y = ss_cal$agregados[["informalidad_y"]], informalidad_o = ss_cal$agregados[["informalidad_o"]],
+             wbar = par_cal$wbar, A = par_cal$A, iota_c = par_cal$iota[["c"]],
+             k_F = choque$eps_d / 0.10, k_I = choque$eps_z / 0.10)
+guardar(cbind(valor = mom_cal), "tabla2_C2_momentos.csv")
+guardar(meses_cot(R1), "tabla3_reconstruccion.csv")
+guardar(t(sapply(TRr, resumen)), "tabla4_dano_informal.csv")
+rownames(R2) <- paste(c(12, 24, 60, 120), "meses"); guardar(R2, "tabla5_persistencia.csv")
+guardar(meses_cot(R4), "tabla6_sensibilidad.csv")
+T7 <- cbind(res, costo_mm = res[, "costo"] * a_pesos, cotiz_mm = res[, "cotiz_extra"] * a_pesos,
+            miles_personas_mes = res[, "u_meses_evitados"] * 12.5,
+            millones_persona_mes = res[, "costo"] * a_pesos * 1e3 / (res[, "u_meses_evitados"] * 12.5e3))
+guardar(T7, "tabla7_politicas.csv")
+rownames(R5) <- paste0(100 * R5[, "s_c"], " %, ", R5[, "meses"], " meses"); guardar(R5, "tablaC3_subsidio.csv")
+rownames(SM) <- c("Sin alza real", "Decreto 1985 de 2026"); guardar(SM, "salario_minimo_2027.csv")
+
+dibujar <- function(archivo, trs, etiquetas, vars, alto) {
+  png(file.path("docs/img", archivo), width = 1800, height = alto, res = 200)
+  op <- par(mfrow = c(length(vars) / 2, 2), mar = c(4, 4, 2.2, 1), las = 1); on.exit({ par(op); dev.off() })
+  cols <- c("#1b1b1b", "#0b5394", "#d9822b", "#b22222")[seq_along(trs)]
+  for (i in seq_along(vars)) {
+    y <- sapply(trs, function(z) 100 * (z$serie[[names(vars)[i]]][1:48] - ss_cal$agregados[[names(vars)[i]]]))
+    matplot(0:47, y, type = "l", lwd = 2, lty = seq_along(trs), col = cols, main = vars[[i]],
+            xlab = "Meses desde el sismo", ylab = "p.p.")
+    abline(h = 0, col = "gray60")
+    # Leyenda en un panel con espacio libre
+    if (i == (if (length(vars) == 4) 3 else 2)) legend(if (length(vars) == 4) "bottomright" else "topright", etiquetas, lwd = 2, lty = seq_along(trs), col = cols, bty = "n", cex = 0.85)
+  }
+}
+dibujar("respuesta_sismo.png", TR, c("Sin reconstrucción", "Moderada (0,10)", "Media (0,25)", "Grande (0,50)"),
+        c(informalidad = "Ocupados informales", desempleo = "Tasa de desempleo",
+          empleo_formal_d = "Empleo formal, sector dañado", empleo_formal_c = "Empleo formal, reconstrucción"), 1300)
+dibujar("dano_informal.png", TRr, c("Calibrado", "Daño informal moderado", "Daño informal severo"),
+        c(informalidad = "Ocupados informales", desempleo = "Tasa de desempleo"), 750)
+```
+
+![El choque calibrado frente a escenarios con daño al sector informal (figura C.1 del informe).](docs/img/dano_informal.png)
+
+## Reproducibilidad
+
+```{r}
+#| label: sesion
+sessionInfo()
+```
